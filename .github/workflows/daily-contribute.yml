@@ -1,0 +1,62 @@
+name: Daily contribution to external repo
+
+on:
+  schedule:
+    - cron: '0 12 * * *'
+  workflow_dispatch: {}
+
+jobs:
+  daily-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.x'
+
+      - name: Install git
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y git
+
+      - name: Configure SSH for pushing to target repo
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Configure git author
+        run: |
+          git config user.name "${{ secrets.COMMIT_USER_NAME || 'GitHub Actions' }}"
+          git config user.email "${{ secrets.COMMIT_USER_EMAIL || format('{0}@users.noreply.github.com', github.actor) }}"
+
+      - name: Create random commits (4..15) and push to target repo
+        env:
+          TARGET_REPO: 'git@github.com:SUMIT9370/MY-mega_project.git'
+        run: |
+          python - <<'PY'
+          import random
+          import subprocess
+          from datetime import datetime, timedelta
+
+          n = random.randint(4, 15)
+          base = datetime.utcnow()
+          print(f'Creating {n} commits')
+          for i in range(n):
+              t = base + timedelta(minutes=i)
+              msg = t.strftime('Contribution: %Y-%m-%d %H:%M')
+              with open('README.md', 'a', encoding='utf-8') as f:
+                  f.write(msg + '\n\n')
+              subprocess.run(['git', 'add', 'README.md'], check=True)
+              subprocess.run(['git', 'commit', '-m', msg, '--date', t.strftime('%Y-%m-%d %H:%M:%S')], check=True)
+          subprocess.run(['git', 'remote', 'add', 'target', 'git@github.com:SUMIT9370/MY-mega_project.git'], check=False)
+          subprocess.run(['git', 'branch', '-M', 'main'], check=False)
+          subprocess.run(['git', 'push', '-u', 'target', 'main'], check=True)
+          PY
